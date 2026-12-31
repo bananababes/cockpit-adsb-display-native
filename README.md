@@ -360,6 +360,7 @@ Body (`vfrtrack-route` v1, 256 KB max):
 
 - `cruiseAltitudeFt`, `directLegOrigin` and `alternate` are optional.
 - The active leg runs from `waypoints[activeLegIndex]` to `waypoints[activeLegIndex + 1]`. If `directLegOrigin` is present, the leg starts there instead. If `isDirectTo` is true and there is no `directLegOrigin`, it starts at the current ownship position.
+- A waypoint with `type` "origin" or `ident` "OWN" is a placeholder for the aircraft's own position: legs are drawn from it, but it gets no marker or label.
 - Success returns `200 {"ok":true}`. A different `protocol` or `version` also returns 200 but is ignored. Bad JSON returns 400.
 - An empty `waypoints` array clears the route.
 - The route is kept in memory only, so it is gone after a restart.

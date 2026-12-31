@@ -348,6 +348,11 @@ public partial class CockpitView : UserControl
         return (toIndex > 0 ? route.Waypoints[toIndex - 1] : null, toIndex);
     }
 
+    // Stands in for the aircraft's own position: used for legs, but gets no marker or label
+    private static bool IsOriginPlaceholder(RouteWaypoint wp) =>
+        wp.Type.Equals("origin", StringComparison.OrdinalIgnoreCase) ||
+        wp.Ident.Equals("OWN", StringComparison.OrdinalIgnoreCase);
+
     private void DrawRoute(SKCanvas canvas, float cx, float cy, float canvasRotDeg)
     {
         // Immutable snapshot, read once per frame
@@ -401,6 +406,7 @@ public partial class CockpitView : UserControl
 
         foreach (var wp in wps)
         {
+            if (IsOriginPlaceholder(wp)) continue;
             var p = Project(wp);
             if (!bounds.Contains(p)) continue;
             canvas.DrawCircle(p, 6, _routeMarkerFill);
