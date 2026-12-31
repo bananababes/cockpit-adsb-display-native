@@ -143,6 +143,7 @@ public partial class CockpitView : UserControl
 
         DrawTiles(canvas, cx, cy, width, height);
         DrawRangeRings(canvas, cx, cy, rotDeg);
+        DrawRoute(canvas, cx, cy, rotDeg);
         DrawTraffic(canvas, cx, cy, rotDeg);
         DrawOwnship(canvas, cx, cy);
 
@@ -294,6 +295,157 @@ public partial class CockpitView : UserControl
             canvas.DrawText(label, lLeft + 3, lTop + lh - 5, _ringLabelText);
             canvas.Restore();
         }
+    }
+
+    // ── Route (magenta line) ──────────────────────────────
+    private const float RouteOffscreenMargin = 1000;
+
+    private static SKPaint RouteLinePaint(SKColor color, float width) => new()
+    {
+        Style = SKPaintStyle.Stroke,
+        Color = color,
+        StrokeWidth = width,
+        StrokeCap = SKStrokeCap.Round,
+        StrokeJoin = SKStrokeJoin.Round,
+        IsAntialias = true,
+    };
+    private readonly SKPaint _routeCasing       = RouteLinePaint(new SKColor(0, 0, 0, 200), 8);
+    private readonly SKPaint _routeLine         = RouteLinePaint(new SKColor(0xff, 0x00, 0xff, 170), 4);
+    private readonly SKPaint _routeActiveCasing = RouteLinePaint(new SKColor(0, 0, 0, 200), 10);
+    private readonly SKPaint _routeActiveLine   = RouteLinePaint(new SKColor(0xff, 0x00, 0xff), 6);
+    private readonly SKPaint _routeMarkerFill    = new() { Color = new SKColor(0xff, 0x00, 0xff), Style = SKPaintStyle.Fill, IsAntialias = true };
+    private readonly SKPaint _routeMarkerOutline = RouteLinePaint(SKColors.Black, 2);
+    private readonly SKPaint _routeAltOutline    = RouteLinePaint(SKColors.Black, 5);
+    private readonly SKPaint _routeAltRing       = RouteLinePaint(new SKColor(0xff, 0x00, 0xff), 2.5f);
+    private readonly SKPaint _routeText = new()
+    {
+        Color = SKColors.White, TextSize = 19, IsAntialias = true,
+        Typeface = SKTypeface.FromFamilyName("sans-serif", SKFontStyle.Bold),
+    };
+
+    /// <summary>
+    /// Decides which leg is active. This is the only place that does.
+    ///   To:   waypoints[ActiveLegIndex + 1], or the last waypoint if that is out of range.
+    ///   From: 1. DirectLegOrigin, if the EFB sent one
+    ///         2. the current ownship position, if direct-to and we have one
+    ///         3. waypoints[ActiveLegIndex]
+    /// From is null when there is no leg to draw (a single waypoint and no origin).
+    /// ToIndex is the destination's index; the planned leg ending there is
+    /// replaced by the active leg.
+    /// </summary>
+    private static (RoutePoint? From, int ToIndex) GetActiveLeg(RouteData route, OwnshipState ownship)
+    {
+        int last    = route.Waypoints.Length - 1;
+        int toIndex = route.ActiveLegIndex + 1;
+        if (toIndex < 0 || toIndex > last) toIndex = last;
+
+        if (route.DirectLegOrigin != null)
+            return (route.DirectLegOrigin, toIndex);
+
+        if (route.IsDirectTo && ownship.HasPosition)
+            return (new RoutePoint(ownship.DisplayLat, ownship.DisplayLon), toIndex);
+
+        return (toIndex > 0 ? route.Waypoints[toIndex - 1] : null, toIndex);
+    }
+
+    private void DrawRoute(SKCanvas canvas, float cx, float cy, float canvasRotDeg)
+    {
+        // Immutable snapshot, read once per frame
+        var route = _vm?.RouteSnapshot;
+        if (_vm == null || route == null || route.Waypoints.Length == 0) return;
+
+        // Same projection as DrawTraffic
+        double centerLat = _centerLat, centerLon = _centerLon;
+        double pxPerDegLon = 256.0 * Math.Pow(2, _fractionalZoom) / 360.0;
+        double pxPerDegLat = pxPerDegLon / Math.Cos(GeoMath.ToRad(centerLat));
+
+        SKPoint Project(RoutePoint p) => new(
+            cx + (float)((p.Lon - centerLon) * pxPerDegLon),
+            cy - (float)((p.Lat - centerLat) * pxPerDegLat));
+
+        var bounds = new SKRect(
+            -RouteOffscreenMargin, -RouteOffscreenMargin,
+            2 * cx + RouteOffscreenMargin, 2 * cy + RouteOffscreenMargin);
+
+        void DrawLeg(RoutePoint from, RoutePoint to, SKPaint paint)
+        {
+            SKPoint a = Project(from), b = Project(to);
+            if (ClipLine(ref a, ref b, bounds)) canvas.DrawLine(a, b, paint);
+        }
+
+        var wps = route.Waypoints;
+        var (activeFrom, activeTo) = GetActiveLeg(route, _vm.Ownship);
+
+        // Every casing goes down before any line, so a casing never covers a line
+        for (int i = 1; i < wps.Length; i++)
+            if (i != activeTo) DrawLeg(wps[i - 1], wps[i], _routeCasing);
+        for (int i = 1; i < wps.Length; i++)
+            if (i != activeTo) DrawLeg(wps[i - 1], wps[i], _routeLine);
+
+        if (activeFrom != null)
+        {
+            DrawLeg(activeFrom, wps[activeTo], _routeActiveCasing);
+            DrawLeg(activeFrom, wps[activeTo], _routeActiveLine);
+        }
+
+        if (route.Alternate != null)
+        {
+            var p = Project(route.Alternate);
+            if (bounds.Contains(p))
+            {
+                canvas.DrawCircle(p, 6, _routeAltOutline);
+                canvas.DrawCircle(p, 6, _routeAltRing);
+                DrawRouteLabel(canvas, p, route.Alternate.Ident, canvasRotDeg);
+            }
+        }
+
+        foreach (var wp in wps)
+        {
+            var p = Project(wp);
+            if (!bounds.Contains(p)) continue;
+            canvas.DrawCircle(p, 6, _routeMarkerFill);
+            canvas.DrawCircle(p, 6, _routeMarkerOutline);
+            DrawRouteLabel(canvas, p, wp.Ident, canvasRotDeg);
+        }
+    }
+
+    // Counter-rotated by -canvasRotDeg to stay upright, same as traffic labels
+    private void DrawRouteLabel(SKCanvas canvas, SKPoint p, string ident, float canvasRotDeg)
+    {
+        if (string.IsNullOrEmpty(ident)) return;
+        canvas.Save();
+        canvas.Translate(p.X, p.Y);
+        canvas.RotateDegrees(-canvasRotDeg);
+        canvas.DrawText(ident, 10, -10, _trafficTextStroke);
+        canvas.DrawText(ident, 10, -10, _routeText);
+        canvas.Restore();
+    }
+
+    /// <summary>
+    /// Trims a line to the rectangle (Liang–Barsky) so distant waypoints never
+    /// hand Skia huge coordinates. Returns false if it misses the rectangle.
+    /// </summary>
+    private static bool ClipLine(ref SKPoint a, ref SKPoint b, SKRect r)
+    {
+        double dx = (double)b.X - a.X, dy = (double)b.Y - a.Y;
+        double t0 = 0, t1 = 1;
+
+        bool Edge(double p, double q)
+        {
+            if (p == 0) return q >= 0; // parallel to this edge
+            double t = q / p;
+            if (p < 0) t0 = Math.Max(t0, t);
+            else       t1 = Math.Min(t1, t);
+            return t0 <= t1;
+        }
+
+        if (!Edge(-dx, a.X - r.Left) || !Edge(dx, r.Right - a.X) ||
+            !Edge(-dy, a.Y - r.Top)  || !Edge(dy, r.Bottom - a.Y)) return false;
+
+        var start = a;
+        a = new SKPoint((float)(start.X + t0 * dx), (float)(start.Y + t0 * dy));
+        b = new SKPoint((float)(start.X + t1 * dx), (float)(start.Y + t1 * dy));
+        return true;
     }
 
     // ── Ownship icon ──────────────────────────────────────

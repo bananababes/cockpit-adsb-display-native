@@ -18,12 +18,13 @@ public partial class App : Application
         var tiles   = new MbTilesService();
         var stratux = new StratuxService();
         var prefs   = new PrefsService();
-        var mainVm  = new MainViewModel(tiles, stratux, prefs);
+        var route   = new RouteReceiverService();
+        var mainVm  = new MainViewModel(tiles, stratux, prefs, route);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = new Views.MainWindow { DataContext = mainVm };
-            desktop.ShutdownRequested += (_, _) => { stratux.Dispose(); tiles.Dispose(); };
+            desktop.ShutdownRequested += (_, _) => { route.Dispose(); stratux.Dispose(); tiles.Dispose(); };
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime single)
         {

@@ -1,0 +1,1 @@
+{"protocol":"vfrtrack-route","version":1,"updatedAt":"2026-12-30T23:56:00.000Z","isDirectTo":true,"activeLegIndex":0,"cruiseAltitudeFt":5500,"directLegOrigin":{"lat":33.81,"lng":-118.33},"waypoints":[{"ident":"KAVX","name":"CATALINA","lat":33.4050,"lng":-118.4158,"type":"airport"},{"ident":"KLGB","name":"LONG BEACH","lat":33.8177,"lng":-118.1516,"type":"airport"}]}

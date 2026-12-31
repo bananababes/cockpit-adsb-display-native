@@ -83,6 +83,24 @@ public class TrafficTarget
 
 public enum ThreatLevel { None, Other, Advisory, Proximate }
 
+// ── Flight plan pushed by the EFB (see RouteReceiverService) ─
+// Immutable snapshot: built once, then only read by the render thread.
+public record RoutePoint(double Lat, double Lon);
+
+public record RouteWaypoint(string Ident, string Name, string Type, double Lat, double Lon)
+    : RoutePoint(Lat, Lon);
+
+public record RouteData
+{
+    public string UpdatedAt { get; init; } = "";
+    public bool IsDirectTo { get; init; }
+    public int ActiveLegIndex { get; init; }        // leg runs from this waypoint to the next
+    public double? CruiseAltitudeFt { get; init; }
+    public RoutePoint? DirectLegOrigin { get; init; }
+    public RouteWaypoint? Alternate { get; init; }
+    public RouteWaypoint[] Waypoints { get; init; } = Array.Empty<RouteWaypoint>();
+}
+
 // ── Map pages (mirrors config.js pages array) ──────────────
 public enum MapPage { Sat = 0, Vfr = 1, Ifr = 2, Radar = 3 }
 

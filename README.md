@@ -330,17 +330,63 @@ DISABLE_HDMI=1
 
 ---
 
+## EFB route push (VFRTrack)
+
+An EFB on the same network can push its active flight plan to the display, which draws it as a magenta line:
+
+```
+POST http://<display-ip>:49010/api/route
+Content-Type: application/json
+```
+
+Body (`vfrtrack-route` v1, 256 KB max):
+
+```json
+{
+  "protocol": "vfrtrack-route",
+  "version": 1,
+  "updatedAt": "2026-12-30T23:55:00.000Z",
+  "isDirectTo": false,
+  "activeLegIndex": 0,
+  "cruiseAltitudeFt": 5500,
+  "directLegOrigin": { "lat": 33.81, "lng": -118.33 },
+  "alternate": { "ident": "KLGB", "lat": 33.8177, "lng": -118.1516 },
+  "waypoints": [
+    { "ident": "KTOA", "name": "ZAMPERINI FIELD", "lat": 33.8034, "lng": -118.3396, "type": "airport" },
+    { "ident": "KAVX", "name": "CATALINA", "lat": 33.4050, "lng": -118.4158, "type": "airport" }
+  ]
+}
+```
+
+- `cruiseAltitudeFt`, `directLegOrigin` and `alternate` are optional.
+- The active leg runs from `waypoints[activeLegIndex]` to `waypoints[activeLegIndex + 1]`. If `directLegOrigin` is present, the leg starts there instead. If `isDirectTo` is true and there is no `directLegOrigin`, it starts at the current ownship position.
+- Success returns `200 {"ok":true}`. A different `protocol` or `version` also returns 200 but is ignored. Bad JSON returns 400.
+- An empty `waypoints` array clears the route.
+- The route is kept in memory only, so it is gone after a restart.
+- **There is no authentication.** Anyone on the same network can change or clear the route.
+
+Test with the sample files, from the repository root on Windows:
+
+```powershell
+curl.exe -X POST -H "Content-Type: application/json" --data-binary "@route-tests\route-normal.json" http://<display-ip>:49010/api/route
+curl.exe -X POST -H "Content-Type: application/json" --data-binary "@route-tests\route-direct.json" http://<display-ip>:49010/api/route
+curl.exe -X POST -H "Content-Type: application/json" --data-binary "@route-tests\route-clear.json" http://<display-ip>:49010/api/route
+```
+
+---
+
 ## Repository Structure
 
 ```
 src/CockpitDisplay/          — Avalonia app source
   Models/                    — Domain types, Stratux message shapes, geo math
-  Services/                  — Stratux WebSocket client, MBTiles reader, prefs
+  Services/                  — Stratux WebSocket client, EFB route receiver, MBTiles reader, prefs
   ViewModels/                — MainViewModel (app state)
   Views/                     — AXAML UI + SkiaSharp map rendering
   Assets/                    — Icons, splash image, fonts
 scripts/
   download-sat-conus.py      — NASA GIBS Landsat tile downloader (SAT layer)
+route-tests/                 — Sample payloads for the EFB route push
 ```
 
 ---

@@ -15,6 +15,7 @@ public partial class MainViewModel : ObservableObject
     private readonly MbTilesService  _tiles;
     private readonly StratuxService  _stratux;
     private readonly PrefsService    _prefs;
+    private readonly RouteReceiverService _routeReceiver;
 
     // ── Ownship ───────────────────────────────────────────
     [ObservableProperty] private OwnshipState _ownship = new();
@@ -54,6 +55,16 @@ public partial class MainViewModel : ObservableObject
         private set => SetProperty(ref _trafficSnapshot, value);
     }
 
+    // ── Route ─────────────────────────────────────────────
+    // Immutable snapshot swapped atomically, same as TrafficSnapshot.
+    // In memory only; null when no route is active.
+    private RouteData? _routeSnapshot;
+    public RouteData? RouteSnapshot
+    {
+        get => _routeSnapshot;
+        private set => SetProperty(ref _routeSnapshot, value);
+    }
+
     // ── Alerts ───────────────────────────────────────────
     [ObservableProperty] private bool _proximateAlert;
 
@@ -75,11 +86,13 @@ public partial class MainViewModel : ObservableObject
     public MainViewModel(
         MbTilesService  tiles,
         StratuxService  stratux,
-        PrefsService    prefs)
+        PrefsService    prefs,
+        RouteReceiverService routeReceiver)
     {
         _tiles   = tiles;
         _stratux = stratux;
         _prefs   = prefs;
+        _routeReceiver = routeReceiver;
 
         // Load saved prefs
         var p = prefs.Current;
@@ -110,8 +123,12 @@ public partial class MainViewModel : ObservableObject
         _stratux.TrafficUpdated    += OnTrafficUpdated;
         _stratux.ConnectionChanged += connected => StratuxConnected = connected;
 
+        // Wire route receiver
+        _routeReceiver.RouteChanged += route => RouteSnapshot = route;
+
         // Start Stratux (with 2s delay to let system settle, matches app.js)
         _ = Task.Delay(2000).ContinueWith(_ => _stratux.Start());
+        _ = Task.Delay(2000).ContinueWith(_ => _routeReceiver.Start());
     }
 
     // ── Ownship update ────────────────────────────────────
