@@ -235,7 +235,7 @@ If you generated TAC or Sectional at a higher zoom level than the app's configur
 ### 5.2 — Clone and build
 
 ```powershell
-git clone https://github.com/kstukas/cockpit-adsb-display-native.git
+git clone https://github.com/bananababes/cockpit-adsb-display-native.git
 cd cockpit-adsb-display-native
 dotnet publish src\CockpitDisplay -r linux-arm64 -c Release --self-contained true
 ```
